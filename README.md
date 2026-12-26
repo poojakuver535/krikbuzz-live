@@ -2,7 +2,7 @@
 
 A real-time cricket match centre. Every ball reaches every fan over WebSockets, a fan who loses the network gets every missed ball, and the AI cannot invent a number.
 
-**Live link:** _add yours here_
+**Live link:** https://krikbuzz-live-w7mj.onrender.com
 
 ## Run it
 
