@@ -1,0 +1,25 @@
+# Two server instances sharing Postgres and Redis (requirement G1):
+#   docker compose up --build
+# Open http://localhost:3001 and http://localhost:3002 and chat between them.
+x-app: &app
+  build: .
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_started }
+  environment:
+    DATABASE_URL: postgres://postgres:local@db:5432/postgres
+    REDIS_URL: redis://redis:6379
+    JWT_SECRET: local-only-secret
+    ADMIN_EMAIL: admin@example.com
+    ADMIN_PASSWORD: local-admin
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    GROQ_API_KEY: ${GROQ_API_KEY:-}
+services:
+  app1: { <<: *app, ports: ["3001:3000"] }
+  app2: { <<: *app, ports: ["3002:3000"] }
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_PASSWORD: local }
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "postgres"], interval: 2s, retries: 20 }
+  redis:
+    image: redis:7-alpine
