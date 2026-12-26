@@ -154,7 +154,7 @@ th small { display: block; font-weight: 400; color: var(--muted); }
 .chat { padding: 1rem; display: grid; gap: .6rem; }
 .chat-log { height: min(24rem, 50vh); overflow-y: auto; display: flex; flex-direction: column; gap: .5rem; overscroll-behavior: contain; }
 .chat-log p { overflow-wrap: anywhere; }
-.chat-log .mine { background: #fff6da; padding: .2rem .5rem; margin-inline: -.5rem; }
+.chat-log .mine { background: #fff6da; padding: .2rem .5rem; }
 .chat form, .ask-row { display: flex; gap: .4rem; }
 
 .ask { padding: 1rem; display: grid; gap: .8rem; }
