@@ -1,89 +1,113 @@
-# FleetFlow Route Optimizer
+# Krikbuzz Live
 
-A stateless Python/FastAPI service that orders a vehicle's delivery stops to shorten its route. The Spring Boot backend calls it when a dispatcher clicks **Optimize** on a delivery run.
+A real-time cricket match centre. Every ball reaches every fan over WebSockets, a fan who loses the network gets every missed ball, and the AI cannot invent a number.
 
-## Status
+**Live link:** https://krikbuzz-live-w7mj.onrender.com
 
-| Item | State |
-|---|---|
-| Solvers (nearest neighbour, 2-opt, Held–Karp) | Implemented and tested |
-| HTTP API (`/health`, `/v1/optimize`), validation, internal token | Implemented and tested; also exercised with a running server and `curl` |
-| Tests | 102 passing (`pytest`), lint clean (`ruff`) |
-| Dockerfile | Written, **not yet built** (no Docker daemon in the dev environment) |
-| Spring Boot client + fallback | Not started (backend blocked on Maven access) |
+## Test logins
+
+These accounts are only for reviewing the live link. They are public on purpose and are used nowhere else.
+
+| Role | Email | Password |
+|---|---|---|
+| Fan | `judge.fan@example.com` | `judge-fan-2026` |
+| Admin | `judge.admin@example.com` | `judge-admin-2026` |
+
+The admin sees an Admin box on the match page and can call `POST /api/matches/:id/simulate`.
+
+## Feature status
+
+| Requirement | Status | Notes |
+|---|---|---|
+| M1 Auth and roles | Done | Roles are checked on the server |
+| M2 Live feed | Done | Gap-free `seq`, scoreboard and scorecard |
+| M3 Realtime | Done | Live link, 50 clients: every ball within 1 s, replay in order |
+| M4 Predictions | Done | Locking, 10/3 points, live leaderboard |
+| M5 Fan chat | Done | 5 messages per 10 s (429), moderation (422) |
+| M6 AI | Done | Commentary for every ball, Ask the match with refusals |
+| M7 Product quality | Done | Mobile layout, loading, empty and error states, keyboard and screen-reader basics |
+| G1 Redis across 2 instances | Done, tested locally | The live link runs one instance without Redis |
+| G2 Innings summary | Done | 3 highlights when an innings ends |
+| Bonus: offline scorecard (PWA) | Done | Tested in desktop Chromium |
+| Bonus: wicket notifications | Built | Not yet tested on a real phone |
+| Bonus: voice Ask | Built | Needs a browser with speech recognition, such as Chrome |
+
+## AI usage log
+
+| Where | Tool | What it did |
+|---|---|---|
+| Building the app | Claude | Wrote the server, simulator, web app, tests and documents from the problem statement |
+| Fixing | Claude | Redis outage delay, disguised abuse in chat, chat scrollbar |
+| Deploying | Claude | Guided the GitHub and Render steps, which I carried out |
+| Testing the live link | Me | Load test with 50 clients, predictions, chat blocking, Ask, admin |
+| Inside the app | Gemini (`gemini-3.5-flash-lite`) | Commentary, topic choice for Ask, chat moderation, rewording the innings summary |
 
 ## Run it
 
+Needs Node 22 or newer. No database to install: without `DATABASE_URL` it uses an embedded Postgres.
+
 ```bash
-cd optimizer
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest httpx ruff
-.venv/bin/pytest -q
-OPTIMIZER_INTERNAL_TOKEN=change-me .venv/bin/uvicorn app.main:app --port 8090
-# Swagger UI: http://localhost:8090/docs
+npm install
+cp .env.example .env     # set ADMIN_EMAIL, ADMIN_PASSWORD and an AI key
+npm run build
+npm start                # http://localhost:3000
 ```
 
-| Env var | Default | Meaning |
-|---|---|---|
-| `OPTIMIZER_INTERNAL_TOKEN` | unset | Shared secret expected in `X-Internal-Token`. Unset means no check (dev only; a warning is logged) |
-| `OPTIMIZER_MAX_STOPS` | 150 | Request size limit |
-| `OPTIMIZER_EXACT_AUTO_THRESHOLD` | 10 | `algorithm=auto` uses the exact solver up to this many stops |
-| `OPTIMIZER_TWO_OPT_TIME_LIMIT_S` | 2.0 | Time budget for 2-opt; best route so far is returned if hit |
+| Command | What it does |
+|---|---|
+| `npm test` | Unit, contract, realtime and AI guardrail tests |
+| `npm run check:ai` | One real call to each AI provider you configured |
+| `npm run loadtest -- https://your-link 50 30` | 50 clients for 30 s: order, delay, reconnect replay |
+| `npm run dev` and `npm run dev:web` | Server and web app with reload (http://localhost:5173) |
+| `docker compose up --build` | Two instances with Postgres and Redis |
+
+## Deploy on Render
+
+1. Push this folder to a GitHub repository.
+2. On Render choose New > Blueprint and pick the repository. `render.yaml` sets up the web service and Postgres.
+3. Fill in `ADMIN_EMAIL`, `ADMIN_PASSWORD` and at least one AI key.
+4. Run the load test against your live link.
+
+A free Render service sleeps after 15 idle minutes and takes about a minute to wake. The demo match pauses meanwhile and continues from the same ball. Use a paid instance while the link is being judged. Any host that runs a long-lived Node process works too; serverless hosts such as Vercel functions do not, because the WebSocket hub and the simulator must keep running.
+
+More detail is in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## How it fits together
+
+```
+browser ──HTTP──> app.js ──> auth, matches, chat, ask ──> Postgres
+   ^                              │ after commit
+   └──WebSocket── hub.js <── bus.js (in memory, or Redis) <── runner.js + simulator.js
+                                                    └── commentary, summary, push (in the background)
+```
+
+`shared/cricket.js` holds the rules of cricket as pure functions. The server and the browser run the same file.
 
 ## API
 
-`POST /v1/optimize`
+All bodies are JSON. Errors look like `{ "error": "message", "code": "LOCKED" }`.
 
-```json
-{
-  "start": {"lat": 12.9116, "lng": 77.6473},
-  "stops": [{"id": "S1", "lat": 12.9784, "lng": 77.6408}, "..."],
-  "returnToStart": false,
-  "avgSpeedKph": 25,
-  "circuityFactor": 1.3,
-  "algorithm": "auto"
-}
-```
+| Route | Login | Notes |
+|---|---|---|
+| `GET /api/health` | | `{ "status": "ok" }` |
+| `POST /api/auth/signup`, `/api/auth/login` | | `{ token, user }` |
+| `GET /api/matches`, `/api/matches/:id` | | One match includes the balls of the current round |
+| `GET /api/matches/:id/balls?since=<seq>` | | `{ balls }`, every stored ball after `seq` |
+| `POST /api/matches/:id/predictions` | fan | `{ innings, over, bucket }`. 409 if locked, not open yet, or already predicted |
+| `GET /api/matches/:id/predictions/me` | fan | Your picks and total |
+| `GET /api/matches/:id/leaderboard` | | `{ leaderboard }` |
+| `GET`, `POST /api/matches/:id/chat` | fan to post | `{ text }`. 422 blocked, 429 too fast |
+| `POST /api/matches/:id/ask` | fan | `{ question }` → `{ answer, refused, topics, via, seq }` |
+| `POST /api/matches/:id/simulate` | admin | `{ action: "ball", outcome?: "W" }`, or `start`, `pause`, `reset`, `speed` |
+| `WS /ws?matchId=<id>&since=<seq>` | | Messages: `hello`, `ball`, `commentary`, `over`, `leaderboard`, `chat`, `summary`, `viewers`, `status` |
 
-The response contains the stop `order`, `baseline` (the order sent in) and `optimized` totals, `improvement`, per-stop `legs`, the `assumptions` used, and `diagnostics` (compute time, 2-opt passes and moves, whether the time limit was hit). Errors: `422` for invalid input or too many stops (`code: INPUT_TOO_LARGE`), `401` for a missing or wrong internal token.
+**`over` counts from 0**, like the 4 in "4.3". `match.openOvers` lists the overs you can predict now: the next two that have not started.
 
-## How it works
+## Choices worth knowing
 
-1. **Distance model.** Great-circle (haversine) distance × a circuity factor (default 1.3) to approximate road distance; travel time = distance ÷ an assumed average speed (default 25 km/h).
-2. **Choosing a solver** (`algorithm=auto`):
-   - **≤ 10 stops → Held–Karp** dynamic programming, which is exact. O(2ⁿ·n²): about 4 ms at 10 stops here, but it doubles with every extra stop, so it's capped at 12.
-   - **> 10 stops → heuristic.** Nearest-neighbour builds a greedy route, then 2-opt repeatedly reverses segments to remove "crossing" legs until no single move helps. 2-opt is also run starting from the dispatcher's own order, and the better result wins. This guarantees the suggestion is **never worse than what the dispatcher already had**.
-
-### Measured results
-
-Synthetic instances: uniformly random stops in a Bengaluru-sized box, measured on 2 CPU cores with Python 3.13 (`python -m bench.benchmark`; full output in `bench/results-2026-12-20.md`). Real addresses cluster, so results on real data will differ.
-
-**Quality: how much longer than the true optimum**
-
-| Stops | Route | Instances | NN only (mean) | NN + 2-opt (mean) | p95 | worst | hit the optimum |
-|---|---|---|---|---|---|---|---|
-| 10 | open | 200 | 10.80% | 1.21% | 6.92% | 19.76% | 72% |
-| 10 | closed | 200 | 11.86% | 0.39% | 2.27% | 8.17% | 84% |
-| 12 | open | 40 | 9.41% | 1.99% | 7.39% | 10.21% | 50% |
-| 12 | closed | 40 | 13.02% | 0.87% | 3.35% | 9.81% | 68% |
-
-**Speed of the heuristic:** median 2 ms at 50 stops, 6 ms at 100, 15 ms at 150 (20 instances each; none hit the time limit).
-
-What this shows: 2-opt removes most of nearest-neighbour's waste. It does noticeably worse on **open** routes (vehicle doesn't return), and has occasional bad outliers (worst case ~20% above optimal). Adding **Or-opt** moves (relocating a stop or a short chain of stops) is the most direct improvement.
-
-### Limitations
-
-- Straight-line × factor isn't road distance. One-way streets, rivers, flyovers and so on aren't modelled.
-- No traffic, time windows, vehicle capacity or driver shifts.
-- One vehicle per request; assigning stops across vehicles (CVRP) isn't handled.
-- The heuristic gives a local optimum with no optimality guarantee above 10 stops.
-
-### Upgrade path
-
-OSRM or another road-network distance matrix → Or-opt moves → Google OR-Tools for time windows, capacity and multiple vehicles.
-
-## Interview notes
-
-- **Why a separate service?** It's a different language and a pure, CPU-bound function with no database. It scales and deploys independently, and the backend degrades gracefully if it's down.
-- **Why not OR-Tools straight away?** Implementing NN + 2-opt + an exact solver shows the algorithmic trade-offs, and the exact solver gives a ground truth to *measure* the heuristic against. OR-Tools is the right production next step.
-- **Why also start 2-opt from the dispatcher's order?** It makes "optimized ≤ baseline" a guarantee instead of a hope, so the UI never shows a negative saving.
-- **Why a time limit?** It puts a bound on latency for the caller. The response says when the limit was hit, so a partial result is never presented as converged.
+- The demo is 10 overs a side with a ball every 2.5 s, so an innings and its summary come round every few minutes. The simulator knows the main laws: extras, strike rotation, bowling quotas and free hits.
+- The balls of the last 10 demo matches are kept and older ones are deleted, because an endless match would fill the disk. Predictions and chat are kept.
+- Leaderboard points add up across the demo's repeated matches.
+- A prediction for an over that is never bowled (all out, or the chase is won) is void.
+- With no AI key, or when the AI is over its limit, the app keeps working on templates, keyword rules and the word list.
+- Teams and players are invented.
