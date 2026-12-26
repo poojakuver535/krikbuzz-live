@@ -1,0 +1,34 @@
+{
+  "name": "krikbuzz-live",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Real-time cricket match centre: WebSocket ball feed, predictions, chat and grounded AI.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --watch server/src/index.js",
+    "dev:web": "vite web",
+    "build": "vite build web",
+    "start": "node --env-file-if-exists=.env server/src/index.js",
+    "test": "node --test --test-timeout=60000 server/test/*.test.js",
+    "loadtest": "node scripts/load-test.js",
+    "check:ai": "node --env-file-if-exists=.env scripts/check-ai.js"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@fontsource-variable/anybody": "^6.0.0",
+    "@fontsource-variable/hanken-grotesk": "^6.0.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "express": "^5.3.0",
+    "ioredis": "^6.2.0",
+    "jsonwebtoken": "^9.0.3",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.6",
+    "web-push": "^4.0.0",
+    "ws": "^8.23.4"
+  }
+}
